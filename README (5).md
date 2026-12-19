@@ -1,0 +1,1 @@
+The starter knowledge base is seeded in app/tools/knowledge_base.py. Add reviewed, non-sensitive guidance only.\n
