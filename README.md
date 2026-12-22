@@ -1,91 +1,102 @@
-# ResolveAI – Agentic IT Support Ticket Assistant
+# ResolveAI — Bounded Agentic IT Support Assistant
 
-ResolveAI is an agentic AI-based IT support ticket assistant built using Python, LangGraph, and the Gemini API. It analyses IT support tickets, classifies issues, retrieves relevant troubleshooting knowledge, and generates structured resolution suggestions for human review.
+ResolveAI is a human-supervised IT support ticket assistant built with Python, LangGraph, Gemini, ChromaDB, SQLite, and Streamlit.
 
-## Features
+The upgraded workflow is **bounded and tool-using**: after classifying a ticket, the agent selects an approved next step, can search the troubleshooting knowledge base more than once, and then drafts a recommendation, requests non-sensitive information, or escalates to a human.
 
-- **Ticket classification:** Categorises incoming tickets into application errors, database connectivity, and authentication issues.
-- **Priority assessment:** Assigns a priority level to each ticket.
-- **Knowledge retrieval:** Retrieves relevant troubleshooting notes from a ChromaDB knowledge base.
-- **AI-powered resolution:** Uses the Gemini API to generate structured troubleshooting steps and proposed responses.
-- **Ticket management:** Stores submitted tickets and their analysis in SQLite.
-- **Human-in-the-loop review:** Keeps a human reviewer responsible for approving proposed resolutions.
+## What makes this version more agentic?
 
-## Supported Ticket Categories
+- The next action is selected dynamically by the planning component rather than following only a fixed triage → retrieval → resolution chain.
+- The agent has a small approved tool set: knowledge retrieval, request-more-information, draft recommendation, and escalation.
+- LangGraph loops back to the decision node after retrieval, allowing another investigation step.
+- A hard limit of four investigation steps prevents an unbounded loop.
+- The dashboard displays the agent's action trace.
+
+This is a **bounded agentic assistant**, not an unrestricted autonomous IT operator.
+
+## Safety boundary
+
+ResolveAI does not connect to production servers, inspect live logs, run shell commands, modify databases, change network settings, reset accounts, or execute remediation. It only works with the ticket text and the local seeded knowledge base. Its reviewer is a lightweight phrase/evidence check, not a complete security or factual verification system. Human review remains necessary.
+
+## Supported categories
 
 - Application errors
 - Database connectivity
-- Authentication failures
+- Login/authentication
 
-## Workflow
+## Architecture
 
-1. A user submits an IT support ticket through the Streamlit dashboard.
-2. The workflow classifies the ticket and determines its priority.
-3. Relevant troubleshooting information is retrieved from the ChromaDB knowledge base.
-4. The Gemini API generates a proposed resolution using the retrieved information.
-5. The analysis and recommendations are displayed for human review.
+1. Streamlit receives a ticket and stores its initial record in SQLite.
+2. Triage assigns a category and priority.
+3. The agent planner chooses an approved action.
+4. The tool executor performs the selected action.
+5. If the action was knowledge retrieval, the graph loops to the planner with the new evidence.
+6. The agent eventually drafts a recommendation, requests more information, or escalates.
+7. A lightweight reviewer check runs, and the dashboard displays the trace and result.
 
-## Technology Stack
+## Project structure
 
-- **Language:** Python
-- **Agent workflow:** LangGraph
-- **LLM:** Google Gemini API
-- **Vector database:** ChromaDB
-- **Application database:** SQLite
-- **Frontend:** Streamlit
-
-## Installation and Setup
-
-### 1. Clone the repository
-
-```bash
-git clone https://github.com/Najo-ukwho/ResolveAI
-cd ResolveAI
+```text
+ResolveAI/
+├── app/
+│   ├── agents/
+│   │   ├── agent.py             # LLM-based next-action selection
+│   │   ├── llm.py               # Gemini API wrapper
+│   │   ├── triage.py            # Ticket category and priority
+│   │   ├── resolver.py          # Grounded resolution drafting
+│   │   └── reviewer.py          # Basic evidence/unsafe-phrase check
+│   ├── database/
+│   │   └── store.py             # SQLite ticket storage
+│   ├── tools/
+│   │   └── knowledge_base.py    # ChromaDB retrieval tool
+│   ├── workflow/
+│   │   └── graph.py             # LangGraph conditional loop
+│   └── config.py
+├── frontend/
+│   └── dashboard.py             # Streamlit UI and agent trace
+├── tests/
+├── .env.example
+├── requirements.txt
+└── README.md
 ```
 
-### 2. Create and activate a virtual environment
+## Setup on Windows
 
-```bash
+```powershell
 python -m venv .venv
-```
-
-Windows:
-
-```bash
 .venv\Scripts\activate
-```
-
-### 3. Install dependencies
-
-```bash
 pip install -r requirements.txt
 ```
 
-### 4. Configure the Gemini API key
-
-Create a `.env` file in the project root:
+Create a root-level `.env` file:
 
 ```env
-GEMINI_API_KEY=your_gemini_api_key
+GEMINI_API_KEY=your_real_gemini_api_key
 GEMINI_MODEL=gemini-2.5-flash
 ```
 
-Do not commit your `.env` file or expose your API key.
+Never commit `.env` or share your API key.
 
-### 5. Run the application
+Run:
 
-```bash
+```powershell
 streamlit run frontend/dashboard.py
 ```
 
-## Safety and Limitations
+## Suggested tests
 
-ResolveAI is an MVP demonstration. It generates recommendations based on retrieved knowledge and available ticket information. It does not automatically execute commands, modify production systems, or perform infrastructure changes. All proposed resolutions require human review.
+Try one ticket from each category:
 
-## Future Improvements
+- Database: “PostgreSQL connection refused after the application deployment.”
+- Application: “The website returns HTTP 500 when I open the dashboard.”
+- Authentication: “My account is locked and login keeps failing.”
 
-- More precise retrieval based on individual error descriptions.
-- Expanded troubleshooting knowledge base.
-- Improved ticket classification and priority assessment.
-- Integration with external ticketing systems.
-- More advanced human approval and feedback mechanisms.
+Check that the agent trace shows its selected actions and that it eventually produces a recommendation or asks for more information.
+
+## Limitations and next steps
+
+- The seeded knowledge base contains only five troubleshooting notes.
+- Agent planning depends on Gemini when an API key is configured; deterministic fallback behaviour is used otherwise.
+- The reviewer is not a complete safety classifier or factual verifier.
+- There is no external ticketing-system integration or live diagnostic tool.
+- A future production version would need authenticated tools, permissions, audit logs, approval gates, comprehensive evaluation, and operational monitoring.
